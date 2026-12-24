@@ -5,5 +5,6 @@ import type { RowMatch } from '@/shared/types/RowMatch'
 export function matchToPick(m: RowMatch | null | undefined): MatchPick {
   const merchants = [...(m?.merchant != null ? [m.merchant] : []), ...(m?.merchants ?? [])]
   const cats = [...(m?.cat != null ? [{ cat: m.cat, ...(m.sub != null ? { sub: m.sub } : {}) }] : []), ...(m?.cats ?? [])]
-  return { cats, merchants: [...new Set(merchants)] }
+  // a blank name is not a merchant (a new subscription row matches its own name, which starts empty)
+  return { cats, merchants: [...new Set(merchants)].filter((x) => x.trim() !== '') }
 }

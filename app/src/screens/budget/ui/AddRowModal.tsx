@@ -9,6 +9,7 @@ import { Modal } from '@/shared/ui/Modal'
 import { CountsTowardPicker } from '@/screens/budget/ui/CountsTowardPicker'
 import { SubItemsEditor } from '@/screens/budget/ui/SubItemsEditor'
 import { matchLabel } from '@/screens/budget/utils/matchLabel'
+import { matchLatestCharge } from '@/screens/budget/utils/matchLatestCharge'
 import { matchMonthlyAverage } from '@/screens/budget/utils/matchMonthlyAverage'
 import type { RowMatch } from '@/shared/types/RowMatch'
 import { blankItem } from '@/screens/budget/utils/blankItem'
@@ -48,8 +49,9 @@ export function AddRowModal({ onAdd, onClose }: AddRowModalProps) {
     if (next === undefined) return
     if (!nameEdited) setName(matchLabel(next))
     if (!amountEdited && !stack) {
-      const avg = matchMonthlyAverage(next)
-      setAmount(avg > 0 ? String(avg) : '')
+      // a subscription is billed the same each time, so it takes its latest charge. Other spending takes a usual month.
+      const usual = section === 'subscription' ? matchLatestCharge(next) : matchMonthlyAverage(next)
+      setAmount(usual > 0 ? String(usual) : '')
     }
   }
   const submit = () => {
