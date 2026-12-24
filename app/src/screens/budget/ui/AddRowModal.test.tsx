@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderApp } from '@/test-utils/renderApp'
-import { loadSampleData } from '@/test-utils/loadSampleData'
+import { loadSampleData, SAMPLE } from '@/test-utils/loadSampleData'
 import { AddRowModal } from './AddRowModal'
 
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} }
@@ -20,6 +20,17 @@ describe('AddRowModal', () => {
     expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled()
     await userEvent.type(name, '   ')
     expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled()
+  })
+  it('fills in the name and amount from what you tick, and keeps what you typed', async () => {
+    const { onAdd } = setup()
+    const cat = SAMPLE.transactions.find((x: { cat?: string; sub?: string }) => x.cat && x.sub)
+    await userEvent.click(screen.getByRole('button', { name: `Expand ${cat.cat}` }))
+    await userEvent.click(screen.getByRole('checkbox', { name: cat.sub }))
+    expect(screen.getByPlaceholderText('e.g. Gym membership')).toHaveValue(cat.sub)
+    await userEvent.clear(screen.getByPlaceholderText('e.g. Gym membership'))
+    await userEvent.type(screen.getByPlaceholderText('e.g. Gym membership'), 'My own name')
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }))
+    expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ name: 'My own name', match: { cats: [{ cat: cat.cat, sub: cat.sub }] } }))
   })
   it('adds a simple expense with a trimmed name and numeric amount', async () => {
     const { onAdd, onClose } = setup()

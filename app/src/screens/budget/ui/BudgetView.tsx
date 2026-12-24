@@ -377,12 +377,12 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
         ? leftoverAlloc.map((a) => (a.target === id ? { ...a, target: 'savings' } : a))
         : undefined,
     )
-  const addRow = ({ name, amount, source, type, items }: Omit<BudgetRow, 'id'>) => {
+  const addRow = ({ name, amount, source, type, items, match }: Omit<BudgetRow, 'id'>) => {
     const id = `m${Date.now().toString(36)}`
     if (type === 'breakdown') {
-      persist([...rows, { id, name, amount, source, type, items: (items ?? []).filter((it) => it.name.trim() || Number(it.amount) > 0) }])
+      persist([...rows, { id, name, amount, source, type, ...(match !== undefined ? { match } : {}), items: (items ?? []).filter((it) => it.name.trim() || Number(it.amount) > 0) }])
     } else {
-      persist([...rows, { id, name, amount, source, type: 'simple' }])
+      persist([...rows, { id, name, amount, source, type: 'simple', ...(match !== undefined ? { match } : {}) }])
     }
   }
   // the pencil: remember the row for Cancel. A subscription that only exists in the
