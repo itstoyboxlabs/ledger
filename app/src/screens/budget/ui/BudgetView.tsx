@@ -746,6 +746,7 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                         <span className="text-[11px] not-italic text-[var(--text-muted)]">
                           {r.txns.length}
                         </span>
+                        <AssignMenu rows={rows} what={r.name} onChoose={(c) => assign(c, { cat: r.txns[0].cat as string, sub: r.txns[0].sub })} />
                       </span>
                     </TableCell>
                     <TableCell className="py-1 pr-2 text-right tnum text-[var(--text-muted)]">—</TableCell>
@@ -753,9 +754,7 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                     <TableCell className="py-1 text-right tnum" style={{ color: budgetDiff(0, r.amount) < 0 ? 'var(--bad)' : 'var(--good)' }}>
                       {diffLabel(budgetDiff(0, r.amount))}
                     </TableCell>
-                    <TableCell className="py-1 text-right">
-                      <AssignMenu rows={rows} what={r.name} onChoose={(c) => assign(c, { cat: r.txns[0].cat as string, sub: r.txns[0].sub })} />
-                    </TableCell>
+                    <TableCell></TableCell>
                   </TableRow>
                   {openGhosts.includes(r.id) &&
                     r.txns.map((t) => (
@@ -768,6 +767,9 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                               {t.date.slice(5).replace('-', '/')}
                               {t.kind === 'refund' && ' · refund'}
                             </span>
+                            {t.merchant && (
+                              <AssignMenu rows={rows} what={t.merchant} onChoose={(c) => assign(c, { cat: t.cat as string, sub: t.sub, merchant: t.merchant })} />
+                            )}
                           </span>
                         </TableCell>
                         <TableCell></TableCell>
@@ -775,11 +777,7 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                           {fmt(spendAmount(t))}
                         </TableCell>
                         <TableCell></TableCell>
-                        <TableCell className="py-1 text-right">
-                          {t.merchant && (
-                            <AssignMenu rows={rows} what={t.merchant} onChoose={(c) => assign(c, { cat: t.cat as string, sub: t.sub, merchant: t.merchant })} />
-                          )}
-                        </TableCell>
+                        <TableCell></TableCell>
                       </TableRow>
                     ))}
                 </Fragment>
