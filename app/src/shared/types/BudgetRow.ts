@@ -16,5 +16,8 @@ export interface BudgetRow {
   hidden?: boolean
   trackInLog?: boolean
   match?: RowMatch | null
+  // A subscription's own amount, used until a newer charge shows up on a statement: `after` is the date of the
+  // latest charge when it was typed. Without one the row follows the statements.
+  override?: { amount: number; after: string }
   items?: SubItem[]
 }

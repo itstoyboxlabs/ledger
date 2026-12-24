@@ -1,6 +1,9 @@
 import { matchToPick } from './matchToPick'
 
 describe('matchToPick', () => {
+  it('ignores a blank merchant', () => {
+    expect(matchToPick({ merchant: '' })).toEqual({ cats: [], merchants: [] })
+  })
   it('is empty for no match', () => {
     expect(matchToPick(null)).toEqual({ cats: [], merchants: [] })
     expect(matchToPick(undefined)).toEqual({ cats: [], merchants: [] })

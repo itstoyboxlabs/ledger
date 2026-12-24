@@ -309,6 +309,8 @@ test.describe('presets', () => {
     await trigger.click()
     await page.getByRole('menuitem', { name: 'Baseline' }).click()
     await expect(totalRow(page).last()).toContainText('$3,059')
+    // let the first menu finish closing, or it takes focus back and closes the one opened next
+    await expect(page.getByRole('menu')).toHaveCount(0)
     await trigger.click()
     await page.getByRole('menuitem', { name: 'Tight' }).click()
     await expect(totalRow(page).last()).toContainText('$3,209')

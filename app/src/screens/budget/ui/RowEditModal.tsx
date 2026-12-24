@@ -3,6 +3,7 @@ import { fmt0 } from '@/shared/utils/fmt0'
 import { Button } from '@/shared/ui/primitives/button'
 import { Modal } from '@/shared/ui/Modal'
 import { CountsTowardPicker } from '@/screens/budget/ui/CountsTowardPicker'
+import { SubAmountEditor } from '@/screens/budget/ui/SubAmountEditor'
 import { SubItemsEditor } from '@/screens/budget/ui/SubItemsEditor'
 import { blankItem } from '@/screens/budget/utils/blankItem'
 import type { BudgetRow } from '@/shared/types/BudgetRow'
@@ -55,6 +56,7 @@ export function RowEditModal({ row, onChange, onCancel, onClose }: RowEditModalP
             </TabsList>
           </Tabs>
         )}
+        {isSub && <SubAmountEditor row={row} onChange={onChange} />}
         {isStack && <SubItemsEditor items={items} setItems={setItems} />}
         <CountsTowardPicker row={row} onChange={onChange} />
       </div>
