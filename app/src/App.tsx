@@ -57,6 +57,7 @@ const BudgetView = lazyNamed(() => import('@/screens/budget/ui/BudgetView'), 'Bu
 const GettingStartedView = lazyNamed(() => import('@/screens/guide/ui/GettingStartedView'), 'GettingStartedView')
 const CashFlowChart = lazyNamed(() => import('@/screens/spending/ui/CashFlowChart'), 'CashFlowChart')
 const Donut = lazyNamed(() => import('@/screens/spending/ui/Donut'), 'Donut')
+const NotesView = lazyNamed(() => import('@/screens/notes/ui/NotesView'), 'NotesView')
 const LogView = lazyNamed(() => import('@/screens/log/ui/LogView'), 'LogView')
 const RetirementView = lazyNamed(() => import('@/screens/retirement/ui/RetirementView'), 'RetirementView')
 const ToolsView = lazyNamed(() => import('@/screens/tools/ui/ToolsView'), 'ToolsView')
@@ -87,7 +88,7 @@ export default function App() {
   )
   // the open screen lives in the address (/app/spending ...) and is saved so /app opens where you left off
   const [view, setView] = useViewRoute(
-    (v) => typeof v === 'string' && ['actuals', 'guide', 'about', 'budget', 'log', 'tools', 'retirement', 'balances'].includes(v),
+    (v) => typeof v === 'string' && ['actuals', 'guide', 'about', 'budget', 'log', 'tools', 'retirement', 'balances', 'notes'].includes(v),
   )
   const [showExport, setShowExport] = useState(false)
   const [showUpload, setShowUpload] = useState(false)
@@ -247,6 +248,7 @@ export default function App() {
       {view === 'tools' && <ToolsView goToAboutYou={() => setView('about')} />}
       {view === 'retirement' && <RetirementView goToBalances={() => setView('balances')} />}
       {view === 'balances' && <BalancesView />}
+      {view === 'notes' && <NotesView />}
 
       {view === 'actuals' && (
       <>
