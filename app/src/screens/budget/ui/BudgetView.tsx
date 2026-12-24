@@ -111,6 +111,7 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
   )
   // charges opened under a row would not travel with it, so they close while a row is being dragged
   const openBeforeDrag = useRef<string[] | null>(null)
+  const [dragging, setDragging] = useState(false)
   const [addInitial, setAddInitial] = useState<{ match: RowMatch; section: BudgetRow['source'] } | undefined>(undefined)
   // open row editor: the row as it was when the modal opened (for Cancel)
   const [editSnap, setEditSnap] = useState<BudgetEditSnapshot | null>(null)
@@ -372,10 +373,12 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
   const canMove = sort.key === null
   const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 })
   const dragStart = () => {
+    setDragging(true)
     openBeforeDrag.current = openRows
     if (openRows.length) setOpenRows([])
   }
   const dragEnd = ({ active, over }: DragEndEvent) => {
+    setDragging(false)
     if (openBeforeDrag.current) setOpenRows(openBeforeDrag.current)
     openBeforeDrag.current = null
     if (over && active.id !== over.id) persist(moveRow(rows, String(active.id), String(over.id)))
@@ -743,7 +746,7 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
           sensors={sensors}
           collisionDetection={closestCenter}
           modifiers={[verticalOnly]}
-          measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+          measuring={{ droppable: { strategy: dragging ? MeasuringStrategy.Always : MeasuringStrategy.WhileDragging } }}
           onDragStart={dragStart}
           onDragEnd={dragEnd}
           onDragCancel={dragEnd}
