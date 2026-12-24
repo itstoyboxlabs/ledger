@@ -202,6 +202,42 @@ function appShellRewrite() {
   }
 }
 
+const LOCAL_PATH = path.join(DATA_DIR, 'local.json')
+
+// the browser-side settings (tool inputs, Retirement, Balances, About you, view choices: every `ledger:` key
+// in the browser's storage), kept in a file so they live in the data folder like the Budget does.
+// Shape: { "ledger:<key>": <value>, ... }
+function localApi() {
+  return {
+    name: 'local-api',
+    configureServer(server) {
+      server.middlewares.use('/api/local', (req, res) => {
+        res.setHeader('content-type', 'application/json')
+        if (req.method === 'GET') {
+          res.end(fs.existsSync(LOCAL_PATH) ? fs.readFileSync(LOCAL_PATH, 'utf8') : '{}')
+        } else if (req.method === 'PUT') {
+          let body = ''
+          req.on('data', (c) => (body += c))
+          req.on('end', () => {
+            try {
+              const all = JSON.parse(body)
+              if (!all || typeof all !== 'object' || Array.isArray(all)) throw new Error('need an object')
+              writeData(LOCAL_PATH, JSON.stringify(all, null, 2))
+              res.end('{"ok":true}')
+            } catch (e) {
+              res.statusCode = 400
+              res.end(JSON.stringify({ error: e.message }))
+            }
+          })
+        } else {
+          res.statusCode = 405
+          res.end('{"error":"method not allowed"}')
+        }
+      })
+    },
+  }
+}
+
 // `vite --mode browser` skips the file API plugins so the app runs in browser mode
 // (IndexedDB), same as the static hosted build.
 export default defineConfig(({ mode }) => ({
@@ -211,7 +247,7 @@ export default defineConfig(({ mode }) => ({
     appShellRewrite(),
     ...(mode === 'browser'
       ? []
-      : [budgetApi(), notesApi(), presetsApi(), logApi(), transactionsApi()]),
+      : [budgetApi(), notesApi(), presetsApi(), logApi(), transactionsApi(), localApi()]),
   ],
   resolve: {
     // "@/…" -> src/…, the alias shadcn/ui components import through
