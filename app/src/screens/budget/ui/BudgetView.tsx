@@ -16,7 +16,10 @@ import { isLocal } from '@/shared/utils/isLocal'
 import { cn } from '@/shared/utils/cn'
 import { Tooltip as UITooltip, TooltipTrigger, TooltipContent } from '@/shared/ui/primitives/tooltip'
 import { Button } from '@/shared/ui/primitives/button'
-import { X, ChevronRight, ExternalLink, Ellipsis } from 'lucide-react'
+import { X, ChevronRight, ChevronDown, ExternalLink, Ellipsis } from 'lucide-react'
+import { getAllTxns } from '@/shared/utils/getAllTxns'
+import { monthOf } from '@/shared/utils/monthOf'
+import { txnMatches } from '@/shared/utils/txnMatches'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuCheckboxItem } from '@/shared/ui/primitives/dropdown-menu'
 import { Toggle } from '@/shared/ui/primitives/toggle'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/shared/ui/primitives/table'
@@ -111,6 +114,11 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
   const [openGhosts, setOpenGhosts] = usePersistedState<string[]>(
     'budgetOpenGhosts', [], (v) => Array.isArray(v) && v.every((x) => typeof x === 'string'),
   )
+  // which budget rows show the charges behind their Actual
+  const [openRows, setOpenRows] = usePersistedState<string[]>(
+    'budgetOpenRows', [], (v) => Array.isArray(v) && v.every((x) => typeof x === 'string'),
+  )
+  const toggleRow = (id: string) => setOpenRows(openRows.includes(id) ? openRows.filter((x) => x !== id) : [...openRows, id])
   const toggleGhost = (id: string) =>
     setOpenGhosts(openGhosts.includes(id) ? openGhosts.filter((x) => x !== id) : [...openGhosts, id])
   // defaults to the newest FULLY covered month: the newest month overall is
@@ -359,6 +367,13 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
   // so shown rows plus ghost rows add up to totalActual
   const ghostRows = compareMode ? ghostRowsForMonth(compareMonth, counted) : []
   const ghostTotal = ghostRows.reduce((s, r) => s + r.amount, 0)
+  // the charges that make up a row's Actual, biggest first
+  const chargesFor = (r: EffectiveBudgetRow) =>
+    getAllTxns()
+      .filter((t) => monthOf(t) === compareMonth && spendAmount(t) !== 0 && txnMatches(t, rowMatch(r)))
+      .sort((a, b) => Math.abs(spendAmount(b)) - Math.abs(spendAmount(a)))
+  const actualRows = [...mainRows, ...subRows].filter((r) => actualForBudgetRow(r, compareMonth) !== null)
+  const allOpen = actualRows.length > 0 && actualRows.every((r) => openRows.includes(r.id))
   const subActual = counted
     .filter((r) => r.source === 'subscription')
     .reduce((s, r) => s + (actualForBudgetRow(r, compareMonth) ?? 0), 0)
@@ -676,6 +691,11 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
             {compareMode && (
               <CompareMonthDropdown value={compareMonth} onChange={setCompareMonth} />
             )}
+            {compareMode && (
+              <Button variant="outline" size="sm" onClick={() => setOpenRows(allOpen ? [] : actualRows.map((r) => r.id))}>
+                {allOpen ? 'Hide charges' : 'Show charges'}
+              </Button>
+            )}
           </div>
         </div>
         {compareMode && (
@@ -817,8 +837,8 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                   </TableCell>
                 </TableRow>
               ) : (
+                <Fragment key={r.id}>
                 <TableRow
-                  key={r.id}
                   className={
                     'border-t border-[var(--grid)] group hover:bg-[var(--surface-2)] transition-colors' +
                     (rowState(r) !== 'visible' ? ' opacity-55' : '')
@@ -902,7 +922,20 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                     return (
                       <>
                         <TableCell className="py-1 text-right tnum text-[var(--text-secondary)]">
-                          {actual === null ? '—' : fmt0(actual)}
+                          {actual === null ? (
+                            '—'
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => toggleRow(r.id)}
+                              aria-expanded={openRows.includes(r.id)}
+                              title="Show the charges behind this"
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1 tnum hover:bg-[var(--surface-1)] hover:text-white"
+                            >
+                              <ChevronDown className={`size-3 text-[var(--text-muted)] transition-transform ${openRows.includes(r.id) ? 'rotate-180' : ''}`} />
+                              {fmt0(actual)}
+                            </button>
+                          )}
                         </TableCell>
                         <TableCell
                           className="py-1 text-right tnum"
@@ -932,6 +965,27 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                     )}
                   </TableCell>
                 </TableRow>
+                {compareMode && openRows.includes(r.id) &&
+                  chargesFor(r).map((t) => (
+                    <TableRow key={t.id} className="select-none border-t border-[var(--grid)]">
+                      <TableCell className="py-1 pl-8 pr-3">
+                        <span className="flex items-center gap-2">
+                          <MerchantIcon name={t.merchant ?? ''} />
+                          <span className="text-[12px] text-[var(--text-secondary)]">{t.merchant}</span>
+                          <span className="text-[11px] text-[var(--text-muted)]">
+                            {t.date.slice(5).replace('-', '/')}
+                            {t.kind === 'refund' && ' · refund'}
+                          </span>
+                          <span className="text-[11px] italic text-[var(--text-muted)]">{t.cat} · {t.sub}</span>
+                        </span>
+                      </TableCell>
+                      <TableCell></TableCell>
+                      <TableCell className="py-1 text-right text-[12px] tnum text-[var(--text-muted)]">{fmt(spendAmount(t))}</TableCell>
+                      <TableCell></TableCell>
+                      <TableCell></TableCell>
+                    </TableRow>
+                  ))}
+                </Fragment>
               ),
             )}
             {dismissedNames.length > 0 && !restMode && (
