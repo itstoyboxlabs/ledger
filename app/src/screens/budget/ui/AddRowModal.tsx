@@ -6,7 +6,11 @@ import { Input } from '@/shared/ui/primitives/input'
 import { fmt0 } from '@/shared/utils/fmt0'
 import { Button } from '@/shared/ui/primitives/button'
 import { Modal } from '@/shared/ui/Modal'
+import { CountsTowardPicker } from '@/screens/budget/ui/CountsTowardPicker'
 import { SubItemsEditor } from '@/screens/budget/ui/SubItemsEditor'
+import { matchLabel } from '@/screens/budget/utils/matchLabel'
+import { matchUsualAmount } from '@/screens/budget/utils/matchUsualAmount'
+import type { RowMatch } from '@/shared/types/RowMatch'
 import { blankItem } from '@/screens/budget/utils/blankItem'
 import type { BudgetRow } from '@/shared/types/BudgetRow'
 import type { SubItem } from '@/shared/types/SubItem'
@@ -15,16 +19,25 @@ import type { BudgetRowSource } from '@/shared/enums/BudgetRowSource'
 import { itemsTotal } from '@/shared/utils/itemsTotal'
 
 type AddRowModalProps = {
+  // start from spending picked elsewhere, like a Not budgeted line
+  initial?: { match: RowMatch; section: BudgetRowSource }
   onAdd: (row: Omit<BudgetRow, 'id'>) => void
   onClose: () => void
 }
 
-export function AddRowModal({ onAdd, onClose }: AddRowModalProps) {
-  const [name, setName] = useState('')
-  const [amount, setAmount] = useState('')
+export function AddRowModal({ initial, onAdd, onClose }: AddRowModalProps) {
+  const [name, setName] = useState(() => (initial ? matchLabel(initial.match) : ''))
+  const [amount, setAmount] = useState(() => {
+    const usual = initial ? matchUsualAmount(initial.match, initial.section) : 0
+    return usual > 0 ? String(usual) : ''
+  })
   const [type, setType] = useState<BudgetRowType>('simple') // simple | breakdown
   const [items, setItems] = useState<SubItem[]>(() => [blankItem()])
-  const [section, setSection] = useState<BudgetRowSource>('manual') // manual | subscription
+  const [section, setSection] = useState<BudgetRowSource>(initial?.section ?? 'manual') // manual | subscription
+  const [match, setMatch] = useState<RowMatch | null | undefined>(initial?.match)
+  // once you type a name or an amount yourself, picking spending no longer overwrites it
+  const [nameEdited, setNameEdited] = useState(false)
+  const [amountEdited, setAmountEdited] = useState(false)
   const nameRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -32,6 +45,19 @@ export function AddRowModal({ onAdd, onClose }: AddRowModalProps) {
   }, [])
 
   const stack = type === 'breakdown'
+  // picking what the row counts suggests its name and its usual amount, unless you typed your own
+  const onPick = (patch: Partial<BudgetRow>) => {
+    if (!('match' in patch)) return
+    const next = patch.match
+    setMatch(next)
+    if (next === undefined) return
+    if (!nameEdited) setName(matchLabel(next))
+    if (!amountEdited && !stack) {
+      // a subscription is billed the same each time, so it takes its latest charge. Other spending takes a usual month.
+      const usual = matchUsualAmount(next, section)
+      setAmount(usual > 0 ? String(usual) : '')
+    }
+  }
   const submit = () => {
     if (!name.trim()) return
     onAdd({
@@ -40,12 +66,13 @@ export function AddRowModal({ onAdd, onClose }: AddRowModalProps) {
       source: stack ? 'manual' : section,
       type,
       ...(stack ? { items } : {}),
+      ...(match !== undefined ? { match } : {}),
     })
     onClose()
   }
 
   return (
-    <Modal onClose={() => onClose()} title="Add expense" className={cn('show-spinners max-h-[90vh] overflow-y-auto p-5', stack ? 'max-w-[540px]' : 'max-w-[380px]')}>
+    <Modal onClose={() => onClose()} title="Add expense" className={cn('show-spinners max-h-[90vh] overflow-y-auto p-5', 'max-w-[540px]')}>
         <Label className="mt-4 block text-[12px] text-[var(--text-muted)]">
           Type
         </Label>
@@ -56,7 +83,7 @@ export function AddRowModal({ onAdd, onClose }: AddRowModalProps) {
           </TabsList>
         </Tabs>
         <p className="mt-1.5 text-[12px] text-[var(--text-muted)]">
-          {stack ? 'A row built from sub items, like each thing you buy. The amount is their sum.' : 'A name and a monthly amount.'}
+          {stack ? 'A row built from sub items, like each thing you buy. The amount is their sum.' : 'Choose what it counts and it fills in the name and amount. You can change both.'}
         </p>
 
         {!stack && (
@@ -73,13 +100,23 @@ export function AddRowModal({ onAdd, onClose }: AddRowModalProps) {
           </>
         )}
 
+        <div className="mt-4">
+            <CountsTowardPicker
+              row={{ id: 'new', name: name.trim(), amount: 0, type: 'simple', source: stack ? 'manual' : section, ...(match !== undefined ? { match } : {}) }}
+              onChange={onPick}
+            />
+          </div>
+
         <Label className="mt-4 block text-[12px] text-[var(--text-muted)]">
           Name
         </Label>
         <Input
           ref={nameRef}
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value)
+            setNameEdited(e.target.value !== '')
+          }}
           onKeyDown={(e) => e.key === 'Enter' && submit()}
           placeholder="e.g. Gym membership"
           className="mt-1.5"
@@ -101,7 +138,10 @@ export function AddRowModal({ onAdd, onClose }: AddRowModalProps) {
               step="1"
               min="0"
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={(e) => {
+                setAmount(e.target.value)
+                setAmountEdited(e.target.value !== '')
+              }}
               onKeyDown={(e) => e.key === 'Enter' && submit()}
               placeholder="0.00"
               className="mt-1.5 tnum"

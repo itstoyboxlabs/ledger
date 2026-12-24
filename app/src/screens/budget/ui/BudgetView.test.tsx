@@ -51,6 +51,16 @@ describe('BudgetView', () => {
     expect(localStorage.getItem('ledger:budgetCompareMode')).toBe('true')
   })
 
+  it('opens the charges behind each Actual with Show charges', async () => {
+    const { user } = await open()
+    await user.click(screen.getByRole('button', { name: /Compare to actual/ }))
+    const before = screen.getAllByRole('row').length
+    await user.click(screen.getByRole('button', { name: 'Show charges' }))
+    expect(screen.getAllByRole('row').length).toBeGreaterThan(before)
+    await user.click(screen.getByRole('button', { name: 'Hide charges' }))
+    expect(screen.getAllByRole('row').length).toBe(before)
+  })
+
   it('remaining mode hides a bill whose day has passed', async () => {
     const { user } = await open()
     await user.click(screen.getByRole('button', { name: /Remaining this month/ }))
@@ -79,7 +89,7 @@ describe('BudgetView', () => {
     const { user } = await open()
     const row = screen.getByDisplayValue('Transit').closest('tr')!
     await user.click(within(row).getByRole('button', { name: 'Edit sub items' }))
-    expect(await screen.findByText('Add what makes up this row. The budget updates as you type.')).toBeInTheDocument()
+    expect(await screen.findByText('Add what makes up this row and choose what it counts. The budget updates as you type.')).toBeInTheDocument()
     await user.click(screen.getAllByRole('button', { name: 'Remove sub item' })[0])
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     const after = screen.getByDisplayValue('Transit').closest('tr')!

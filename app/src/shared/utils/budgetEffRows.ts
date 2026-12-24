@@ -1,6 +1,7 @@
 import { getSubscriptions } from '@/shared/utils/getSubscriptions'
 import { isDismissedSub } from '@/shared/utils/isDismissedSub'
 import { liveSubAmount } from '@/shared/utils/liveSubAmount'
+import { subOverrideActive } from '@/shared/utils/subOverrideActive'
 import type { BudgetRow } from '@/shared/types/BudgetRow'
 import type { DismissedSubs } from '@/shared/types/DismissedSubs'
 import type { EffectiveBudgetRow } from '@/shared/types/EffectiveBudgetRow'
@@ -12,9 +13,12 @@ export function budgetEffRows(rows: BudgetRow[], dismissed: DismissedSubs | unde
   return [
     ...rows
       .filter((r) => r.source !== 'subscription' || (isBudgetSub(r.name) && !isDismissedSub(dismissed, r.name)))
-      .map((r) =>
-        r.source === 'subscription' ? { ...r, amount: liveSubAmount(r), hidden: false } : r,
-      ),
+      .map((r) => {
+        if (r.source !== 'subscription') return r
+        // an amount you typed holds until a newer charge shows up on a statement
+        const typed = subOverrideActive(r, getSubscriptions().find((s) => s.name === r.name)) && r.override
+        return typed ? { ...r, amount: typed.amount, hidden: false, overridden: true } : { ...r, amount: liveSubAmount(r), hidden: false }
+      }),
     ...getSubscriptions().filter(
       (s) => !knownSubNames.has(s.name) && s.cadence !== 'annual' && !isDismissedSub(dismissed, s.name),
     ).map((s) => ({

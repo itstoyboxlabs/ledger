@@ -16,7 +16,15 @@ import { isLocal } from '@/shared/utils/isLocal'
 import { cn } from '@/shared/utils/cn'
 import { Tooltip as UITooltip, TooltipTrigger, TooltipContent } from '@/shared/ui/primitives/tooltip'
 import { Button } from '@/shared/ui/primitives/button'
-import { X, ChevronRight, ExternalLink, Ellipsis } from 'lucide-react'
+import { X, ChevronRight, ChevronDown, ExternalLink, Ellipsis } from 'lucide-react'
+import { moveRow } from '@/screens/budget/utils/moveRow'
+import { DndContext, KeyboardSensor, MeasuringStrategy, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent, type Modifier } from '@dnd-kit/core'
+import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { DragHandle } from '@/screens/budget/ui/DragHandle'
+import { SortableRow } from '@/screens/budget/ui/SortableRow'
+import { getAllTxns } from '@/shared/utils/getAllTxns'
+import { monthOf } from '@/shared/utils/monthOf'
+import { txnMatches } from '@/shared/utils/txnMatches'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuCheckboxItem } from '@/shared/ui/primitives/dropdown-menu'
 import { Toggle } from '@/shared/ui/primitives/toggle'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/shared/ui/primitives/table'
@@ -33,6 +41,14 @@ import type { BudgetTableItem } from '@/screens/budget/types/BudgetTableItem'
 import type { SortState } from '@/shared/types/SortState'
 import type { BudgetSort } from '@/screens/budget/types/BudgetSort'
 import { AddRowModal } from '@/screens/budget/ui/AddRowModal'
+import { AssignMenu } from '@/screens/budget/ui/AssignMenu'
+import { addToPick } from '@/screens/budget/utils/addToPick'
+import { matchToPick } from '@/screens/budget/utils/matchToPick'
+import { pickToMatch } from '@/screens/budget/utils/pickToMatch'
+import { rowMatch } from '@/shared/utils/rowMatch'
+import type { AssignChoice } from '@/screens/budget/types/AssignChoice'
+import type { MatchNode } from '@/screens/budget/types/MatchNode'
+import type { RowMatch } from '@/shared/types/RowMatch'
 import { Card } from '@/shared/ui/Card'
 import { useFilingStatus } from '@/shared/hooks/useFilingStatus'
 import { DraftNumberInput } from '@/shared/ui/DraftNumberInput'
@@ -89,6 +105,14 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
   const [rows, setRows] = useState<BudgetRow[] | null>(null)
   const [saveState, setSaveState] = useState<BudgetSaveState>('saved') // saved | saving | error
   const [showAdd, setShowAdd] = useState(false)
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
+  // charges opened under a row would not travel with it, so they close while a row is being dragged
+  const openBeforeDrag = useRef<string[] | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const [addInitial, setAddInitial] = useState<{ match: RowMatch; section: BudgetRow['source'] } | undefined>(undefined)
   // open row editor: the row as it was when the modal opened (for Cancel)
   const [editSnap, setEditSnap] = useState<BudgetEditSnapshot | null>(null)
   // column sort for the expenses and subscription rows. key null = file order for
@@ -102,6 +126,11 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
   const [openGhosts, setOpenGhosts] = usePersistedState<string[]>(
     'budgetOpenGhosts', [], (v) => Array.isArray(v) && v.every((x) => typeof x === 'string'),
   )
+  // which budget rows show the charges behind their Actual
+  const [openRows, setOpenRows] = usePersistedState<string[]>(
+    'budgetOpenRows', [], (v) => Array.isArray(v) && v.every((x) => typeof x === 'string'),
+  )
+  const toggleRow = (id: string) => setOpenRows(openRows.includes(id) ? openRows.filter((x) => x !== id) : [...openRows, id])
   const toggleGhost = (id: string) =>
     setOpenGhosts(openGhosts.includes(id) ? openGhosts.filter((x) => x !== id) : [...openGhosts, id])
   // defaults to the newest FULLY covered month: the newest month overall is
@@ -340,6 +369,20 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
     (a, b) => rowValue(b) - rowValue(a),
   )
   const mainRows = sortRows(effRows.filter((r) => r.source !== 'subscription').filter(visible))
+  // rows can be moved only in the saved order, so not while a column sort is on
+  const canMove = sort.key === null
+  const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 })
+  const dragStart = () => {
+    setDragging(true)
+    openBeforeDrag.current = openRows
+    if (openRows.length) setOpenRows([])
+  }
+  const dragEnd = ({ active, over }: DragEndEvent) => {
+    setDragging(false)
+    if (openBeforeDrag.current) setOpenRows(openBeforeDrag.current)
+    openBeforeDrag.current = null
+    if (over && active.id !== over.id) persist(moveRow(rows, String(active.id), String(over.id)))
+  }
   // totals only ever count visible-state rows
   const subTotal = counted.filter((r) => r.source === 'subscription').reduce((s, r) => s + rowValue(r), 0)
   const visibleTotal = counted.reduce((s, r) => s + rowValue(r), 0)
@@ -350,6 +393,13 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
   // so shown rows plus ghost rows add up to totalActual
   const ghostRows = compareMode ? ghostRowsForMonth(compareMonth, counted) : []
   const ghostTotal = ghostRows.reduce((s, r) => s + r.amount, 0)
+  // the charges that make up a row's Actual, biggest first
+  const chargesFor = (r: EffectiveBudgetRow) =>
+    getAllTxns()
+      .filter((t) => monthOf(t) === compareMonth && spendAmount(t) !== 0 && txnMatches(t, rowMatch(r)))
+      .sort((a, b) => Math.abs(spendAmount(b)) - Math.abs(spendAmount(a)))
+  const actualRows = [...mainRows, ...subRows].filter((r) => actualForBudgetRow(r, compareMonth) !== null)
+  const allOpen = actualRows.length > 0 && actualRows.every((r) => openRows.includes(r.id))
   const subActual = counted
     .filter((r) => r.source === 'subscription')
     .reduce((s, r) => s + (actualForBudgetRow(r, compareMonth) ?? 0), 0)
@@ -377,13 +427,24 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
         ? leftoverAlloc.map((a) => (a.target === id ? { ...a, target: 'savings' } : a))
         : undefined,
     )
-  const addRow = ({ name, amount, source, type, items }: Omit<BudgetRow, 'id'>) => {
+  const addRow = ({ name, amount, source, type, items, match }: Omit<BudgetRow, 'id'>) => {
     const id = `m${Date.now().toString(36)}`
     if (type === 'breakdown') {
-      persist([...rows, { id, name, amount, source, type, items: (items ?? []).filter((it) => it.name.trim() || Number(it.amount) > 0) }])
+      persist([...rows, { id, name, amount, source, type, ...(match !== undefined ? { match } : {}), items: (items ?? []).filter((it) => it.name.trim() || Number(it.amount) > 0) }])
     } else {
-      persist([...rows, { id, name, amount, source, type: 'simple' }])
+      persist([...rows, { id, name, amount, source, type: 'simple', ...(match !== undefined ? { match } : {}) }])
     }
+  }
+  // a Not budgeted line sent to a row (it now counts toward it) or to a new expense or subscription
+  const assign = (choice: AssignChoice, node: MatchNode) => {
+    if ('newRow' in choice) {
+      setAddInitial({ match: pickToMatch(addToPick({ cats: [], merchants: [] }, node)) as RowMatch, section: choice.newRow })
+      setShowAdd(true)
+      return
+    }
+    const row = rows.find((r) => r.id === choice.rowId)
+    if (!row) return
+    update(row.id, { match: pickToMatch(addToPick(matchToPick(rowMatch(row)), node)) })
   }
   // the pencil: remember the row for Cancel. A subscription that only exists in the
   // statements has no budget row yet, so it gets one the first time it is edited.
@@ -656,6 +717,11 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
             {compareMode && (
               <CompareMonthDropdown value={compareMonth} onChange={setCompareMonth} />
             )}
+            {compareMode && (
+              <Button variant="outline" size="sm" onClick={() => setOpenRows(allOpen ? [] : actualRows.map((r) => r.id))}>
+                {allOpen ? 'Hide charges' : 'Show charges'}
+              </Button>
+            )}
           </div>
         </div>
         {compareMode && (
@@ -676,6 +742,16 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
             instead.
           </p>
         )}
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          modifiers={[verticalOnly]}
+          measuring={{ droppable: { strategy: dragging ? MeasuringStrategy.Always : MeasuringStrategy.WhileDragging } }}
+          onDragStart={dragStart}
+          onDragEnd={dragEnd}
+          onDragCancel={dragEnd}
+        >
+        <SortableContext items={mainRows.map((x) => x.id)} strategy={verticalListSortingStrategy}>
         <Table className="w-full text-[13px]">
           <TableHeader>
             <TableRow className="text-left text-[12px] text-[var(--text-muted)]">
@@ -710,7 +786,7 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                       toggleGhost(r.id)
                     }}
                     title={`Show the ${r.txns.length} charge${r.txns.length === 1 ? '' : 's'} behind this`}
-                    className="cursor-pointer border-t border-[var(--grid)] text-[var(--text-secondary)] hover:bg-[var(--surface-2)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    className="cursor-pointer select-none border-t border-[var(--grid)] text-[var(--text-secondary)] hover:bg-[var(--surface-2)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   >
                     <TableCell className="py-1 pr-3 pl-2">
                       <span className="flex items-center gap-1.5">
@@ -726,6 +802,7 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                         <span className="text-[11px] not-italic text-[var(--text-muted)]">
                           {r.txns.length}
                         </span>
+                        <AssignMenu rows={rows} what={r.name} onChoose={(c) => assign(c, { cat: r.txns[0].cat as string, sub: r.txns[0].sub })} />
                       </span>
                     </TableCell>
                     <TableCell className="py-1 pr-2 text-right tnum text-[var(--text-muted)]">—</TableCell>
@@ -737,7 +814,7 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                   </TableRow>
                   {openGhosts.includes(r.id) &&
                     r.txns.map((t) => (
-                      <TableRow key={t.id} className="border-t border-[var(--grid)]">
+                      <TableRow key={t.id} className="select-none border-t border-[var(--grid)]">
                         <TableCell className="py-1 pl-8 pr-3">
                           <span className="flex items-center gap-2">
                             <MerchantIcon name={t.merchant ?? ''} />
@@ -746,6 +823,9 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                               {t.date.slice(5).replace('-', '/')}
                               {t.kind === 'refund' && ' · refund'}
                             </span>
+                            {t.merchant && (
+                              <AssignMenu rows={rows} what={t.merchant} onChoose={(c) => assign(c, { cat: t.cat as string, sub: t.sub, merchant: t.merchant })} />
+                            )}
                           </span>
                         </TableCell>
                         <TableCell></TableCell>
@@ -793,8 +873,10 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                   </TableCell>
                 </TableRow>
               ) : (
-                <TableRow
-                  key={r.id}
+                <Fragment key={r.id}>
+                <SortableRow
+                  id={r.id}
+                  sortable={r.source !== 'subscription' && canMove && !restMode}
                   className={
                     'border-t border-[var(--grid)] group hover:bg-[var(--surface-2)] transition-colors' +
                     (rowState(r) !== 'visible' ? ' opacity-55' : '')
@@ -802,6 +884,7 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                 >
                   <TableCell className="py-1 pr-3">
                     <span className="flex items-center gap-2">
+                      <DragHandle label={`Move ${r.name}`} />
                       <MerchantIcon name={r.name} />
                       {r.source === 'subscription' ? (
                         <span className="py-1">{r.name}</span>
@@ -815,14 +898,11 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                           className="-ml-1.5 w-auto min-w-[4ch]"
                         />
                       )}
-                      {!restMode && r.source !== 'subscription' && (
+                      {!restMode && (
                         <Button variant="ghost" size="icon-xs"
                           onClick={() => openEdit(r)}
                           aria-label={r.type === 'breakdown' ? 'Edit sub items' : 'Edit row'}
-                          className={cn(
-                            'text-[var(--text-secondary)] hover:text-white',
-                            r.type !== 'breakdown' && 'opacity-0 focus-visible:opacity-100 group-hover:opacity-100',
-                          )}
+                          className="text-[var(--text-secondary)] hover:text-white"
                         >
                           <Icon name="pencil" size={14} />
                         </Button>
@@ -857,8 +937,9 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                     ) : r.source === 'subscription' ? (
                       <span
                         className="inline-block w-28 py-1 pr-2 text-right tnum max-sm:w-[72px]"
-                        title="The latest charge observed on a statement (annual plans shown per month)"
+                        title={r.overridden ? 'An amount you set. It goes back to the statements once a newer charge shows up.' : 'The latest charge observed on a statement (annual plans shown per month)'}
                       >
+                        {r.overridden && <span className="mr-1.5 inline-block size-1.5 rounded-full bg-[var(--primary)] align-middle" />}
                         {fmt0(r.amount)}
                       </span>
                     ) : r.type === 'breakdown' ? (
@@ -881,7 +962,20 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                     return (
                       <>
                         <TableCell className="py-1 text-right tnum text-[var(--text-secondary)]">
-                          {actual === null ? '—' : fmt0(actual)}
+                          {actual === null ? (
+                            '—'
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => toggleRow(r.id)}
+                              aria-expanded={openRows.includes(r.id)}
+                              title="Show the charges behind this"
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1 tnum hover:bg-[var(--surface-1)] hover:text-white"
+                            >
+                              <ChevronDown className={`size-3 text-[var(--text-muted)] transition-transform ${openRows.includes(r.id) ? 'rotate-180' : ''}`} />
+                              {fmt0(actual)}
+                            </button>
+                          )}
                         </TableCell>
                         <TableCell
                           className="py-1 text-right tnum"
@@ -910,7 +1004,28 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                       </UITooltip>
                     )}
                   </TableCell>
-                </TableRow>
+                </SortableRow>
+                {compareMode && openRows.includes(r.id) &&
+                  chargesFor(r).map((t) => (
+                    <TableRow key={t.id} className="select-none border-t border-[var(--grid)]">
+                      <TableCell className="py-1 pl-8 pr-3">
+                        <span className="flex items-center gap-2">
+                          <MerchantIcon name={t.merchant ?? ''} />
+                          <span className="text-[12px] text-[var(--text-secondary)]">{t.merchant}</span>
+                          <span className="text-[11px] text-[var(--text-muted)]">
+                            {t.date.slice(5).replace('-', '/')}
+                            {t.kind === 'refund' && ' · refund'}
+                          </span>
+                          <span className="text-[11px] italic text-[var(--text-muted)]">{t.cat} · {t.sub}</span>
+                        </span>
+                      </TableCell>
+                      <TableCell></TableCell>
+                      <TableCell className="py-1 text-right text-[12px] tnum text-[var(--text-muted)]">{fmt(spendAmount(t))}</TableCell>
+                      <TableCell></TableCell>
+                      <TableCell></TableCell>
+                    </TableRow>
+                  ))}
+                </Fragment>
               ),
             )}
             {dismissedNames.length > 0 && !restMode && (
@@ -970,6 +1085,8 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
             </TableRow>
           </TableBody>
         </Table>
+        </SortableContext>
+        </DndContext>
         <Button variant="outline" size="sm"
           onClick={() => setShowAdd(true)}
           className="mt-3"
@@ -1038,7 +1155,16 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
             </div>
           </div>
         )}
-        {showAdd && <AddRowModal onAdd={addRow} onClose={() => setShowAdd(false)} />}
+        {showAdd && (
+          <AddRowModal
+            initial={addInitial as { match: RowMatch; section: 'manual' | 'subscription' } | undefined}
+            onAdd={addRow}
+            onClose={() => {
+              setShowAdd(false)
+              setAddInitial(undefined)
+            }}
+          />
+        )}
         {editSnap && rows.find((r) => r.id === editSnap.id) && (
           <RowEditModal
             row={rows.find((r) => r.id === editSnap.id) as BudgetRow}
