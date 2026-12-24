@@ -16,8 +16,12 @@ import { isLocal } from '@/shared/utils/isLocal'
 import { cn } from '@/shared/utils/cn'
 import { Tooltip as UITooltip, TooltipTrigger, TooltipContent } from '@/shared/ui/primitives/tooltip'
 import { Button } from '@/shared/ui/primitives/button'
-import { X, ChevronRight, ChevronDown, ExternalLink, Ellipsis, GripVertical } from 'lucide-react'
+import { X, ChevronRight, ChevronDown, ExternalLink, Ellipsis } from 'lucide-react'
 import { moveRow } from '@/screens/budget/utils/moveRow'
+import { DndContext, KeyboardSensor, MeasuringStrategy, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent, type Modifier } from '@dnd-kit/core'
+import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { DragHandle } from '@/screens/budget/ui/DragHandle'
+import { SortableRow } from '@/screens/budget/ui/SortableRow'
 import { getAllTxns } from '@/shared/utils/getAllTxns'
 import { monthOf } from '@/shared/utils/monthOf'
 import { txnMatches } from '@/shared/utils/txnMatches'
@@ -101,9 +105,12 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
   const [rows, setRows] = useState<BudgetRow[] | null>(null)
   const [saveState, setSaveState] = useState<BudgetSaveState>('saved') // saved | saving | error
   const [showAdd, setShowAdd] = useState(false)
-  // dragging an expense row by its handle to a new place
-  const [dragId, setDragId] = useState<string | null>(null)
-  const [overId, setOverId] = useState<string | null>(null)
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
+  // charges opened under a row would not travel with it, so they close while a row is being dragged
+  const openBeforeDrag = useRef<string[] | null>(null)
   const [addInitial, setAddInitial] = useState<{ match: RowMatch; section: BudgetRow['source'] } | undefined>(undefined)
   // open row editor: the row as it was when the modal opened (for Cancel)
   const [editSnap, setEditSnap] = useState<BudgetEditSnapshot | null>(null)
@@ -363,10 +370,15 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
   const mainRows = sortRows(effRows.filter((r) => r.source !== 'subscription').filter(visible))
   // rows can be moved only in the saved order, so not while a column sort is on
   const canMove = sort.key === null
-  const moveBy = (id: string, step: -1 | 1) => {
-    const i = mainRows.findIndex((x) => x.id === id)
-    const neighbor = mainRows[i + step]
-    if (neighbor) persist(moveRow(rows, id, neighbor.id))
+  const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 })
+  const dragStart = () => {
+    openBeforeDrag.current = openRows
+    if (openRows.length) setOpenRows([])
+  }
+  const dragEnd = ({ active, over }: DragEndEvent) => {
+    if (openBeforeDrag.current) setOpenRows(openBeforeDrag.current)
+    openBeforeDrag.current = null
+    if (over && active.id !== over.id) persist(moveRow(rows, String(active.id), String(over.id)))
   }
   // totals only ever count visible-state rows
   const subTotal = counted.filter((r) => r.source === 'subscription').reduce((s, r) => s + rowValue(r), 0)
@@ -727,6 +739,16 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
             instead.
           </p>
         )}
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          modifiers={[verticalOnly]}
+          measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+          onDragStart={dragStart}
+          onDragEnd={dragEnd}
+          onDragCancel={dragEnd}
+        >
+        <SortableContext items={mainRows.map((x) => x.id)} strategy={verticalListSortingStrategy}>
         <Table className="w-full text-[13px]">
           <TableHeader>
             <TableRow className="text-left text-[12px] text-[var(--text-muted)]">
@@ -849,54 +871,17 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                 </TableRow>
               ) : (
                 <Fragment key={r.id}>
-                <TableRow
-                  onDragOver={(e) => {
-                    if (!dragId || r.source === 'subscription') return
-                    e.preventDefault()
-                    setOverId(r.id)
-                  }}
-                  onDrop={() => {
-                    if (dragId && dragId !== r.id && r.source !== 'subscription') persist(moveRow(rows, dragId, r.id))
-                    setDragId(null)
-                    setOverId(null)
-                  }}
+                <SortableRow
+                  id={r.id}
+                  sortable={r.source !== 'subscription' && canMove && !restMode}
                   className={
                     'border-t border-[var(--grid)] group hover:bg-[var(--surface-2)] transition-colors' +
-                    (rowState(r) !== 'visible' ? ' opacity-55' : '') +
-                    (dragId === r.id ? ' opacity-40' : '') +
-                    (overId === r.id && dragId && dragId !== r.id ? ' bg-[var(--surface-2)] shadow-[inset_0_2px_0_0_var(--primary)]' : '')
+                    (rowState(r) !== 'visible' ? ' opacity-55' : '')
                   }
                 >
                   <TableCell className="py-1 pr-3">
                     <span className="flex items-center gap-2">
-                      {r.source !== 'subscription' && canMove && !restMode && (
-                        <span
-                          draggable
-                          role="button"
-                          tabIndex={0}
-                          aria-label={`Move ${r.name}`}
-                          title="Drag to move, or use the up and down arrow keys"
-                          onDragStart={(e) => {
-                            setDragId(r.id)
-                            e.dataTransfer.effectAllowed = 'move'
-                            e.dataTransfer.setData('text/plain', r.id)
-                            const tr = (e.currentTarget as HTMLElement).closest('tr')
-                            if (tr) e.dataTransfer.setDragImage(tr, 16, 16)
-                          }}
-                          onDragEnd={() => {
-                            setDragId(null)
-                            setOverId(null)
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
-                            e.preventDefault()
-                            moveBy(r.id, e.key === 'ArrowUp' ? -1 : 1)
-                          }}
-                          className="-ml-1 cursor-grab select-none text-[var(--text-muted)] hover:text-white focus-visible:text-white active:cursor-grabbing"
-                        >
-                          <GripVertical className="size-4" />
-                        </span>
-                      )}
+                      <DragHandle label={`Move ${r.name}`} />
                       <MerchantIcon name={r.name} />
                       {r.source === 'subscription' ? (
                         <span className="py-1">{r.name}</span>
@@ -1015,7 +1000,7 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                       </UITooltip>
                     )}
                   </TableCell>
-                </TableRow>
+                </SortableRow>
                 {compareMode && openRows.includes(r.id) &&
                   chargesFor(r).map((t) => (
                     <TableRow key={t.id} className="select-none border-t border-[var(--grid)]">
@@ -1096,6 +1081,8 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
             </TableRow>
           </TableBody>
         </Table>
+        </SortableContext>
+        </DndContext>
         <Button variant="outline" size="sm"
           onClick={() => setShowAdd(true)}
           className="mt-3"
