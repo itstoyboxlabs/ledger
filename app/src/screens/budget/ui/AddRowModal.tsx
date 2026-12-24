@@ -40,7 +40,6 @@ export function AddRowModal({ onAdd, onClose }: AddRowModalProps) {
   }, [])
 
   const stack = type === 'breakdown'
-  const withPicker = stack || section === 'manual'
   // picking what the row counts suggests its name and its usual amount, unless you typed your own
   const onPick = (patch: Partial<BudgetRow>) => {
     if (!('match' in patch)) return
@@ -61,13 +60,13 @@ export function AddRowModal({ onAdd, onClose }: AddRowModalProps) {
       source: stack ? 'manual' : section,
       type,
       ...(stack ? { items } : {}),
-      ...(withPicker && match !== undefined ? { match } : {}),
+      ...(match !== undefined ? { match } : {}),
     })
     onClose()
   }
 
   return (
-    <Modal onClose={() => onClose()} title="Add expense" className={cn('show-spinners max-h-[90vh] overflow-y-auto p-5', withPicker ? 'max-w-[540px]' : 'max-w-[380px]')}>
+    <Modal onClose={() => onClose()} title="Add expense" className={cn('show-spinners max-h-[90vh] overflow-y-auto p-5', 'max-w-[540px]')}>
         <Label className="mt-4 block text-[12px] text-[var(--text-muted)]">
           Type
         </Label>
@@ -95,14 +94,12 @@ export function AddRowModal({ onAdd, onClose }: AddRowModalProps) {
           </>
         )}
 
-        {withPicker && (
-          <div className="mt-4">
+        <div className="mt-4">
             <CountsTowardPicker
-              row={{ id: 'new', name: name.trim(), amount: 0, type: 'simple', source: 'manual', ...(match !== undefined ? { match } : {}) }}
+              row={{ id: 'new', name: name.trim(), amount: 0, type: 'simple', source: stack ? 'manual' : section, ...(match !== undefined ? { match } : {}) }}
               onChange={onPick}
             />
           </div>
-        )}
 
         <Label className="mt-4 block text-[12px] text-[var(--text-muted)]">
           Name

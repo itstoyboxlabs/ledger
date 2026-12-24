@@ -32,6 +32,11 @@ describe('AddRowModal', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
     expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ name: 'My own name', match: { cats: [{ cat: cat.cat, sub: cat.sub }] } }))
   })
+  it('shows the picker for subscriptions too', async () => {
+    setup()
+    await userEvent.click(screen.getByRole('tab', { name: 'Subscriptions' }))
+    expect(screen.getByText('Counts toward')).toBeInTheDocument()
+  })
   it('adds a simple expense with a trimmed name and numeric amount', async () => {
     const { onAdd, onClose } = setup()
     await userEvent.type(screen.getByPlaceholderText('e.g. Gym membership'), '  Gym ')
