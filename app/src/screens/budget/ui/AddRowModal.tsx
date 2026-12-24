@@ -9,8 +9,7 @@ import { Modal } from '@/shared/ui/Modal'
 import { CountsTowardPicker } from '@/screens/budget/ui/CountsTowardPicker'
 import { SubItemsEditor } from '@/screens/budget/ui/SubItemsEditor'
 import { matchLabel } from '@/screens/budget/utils/matchLabel'
-import { matchLatestCharge } from '@/screens/budget/utils/matchLatestCharge'
-import { matchMonthlyAverage } from '@/screens/budget/utils/matchMonthlyAverage'
+import { matchUsualAmount } from '@/screens/budget/utils/matchUsualAmount'
 import type { RowMatch } from '@/shared/types/RowMatch'
 import { blankItem } from '@/screens/budget/utils/blankItem'
 import type { BudgetRow } from '@/shared/types/BudgetRow'
@@ -20,17 +19,22 @@ import type { BudgetRowSource } from '@/shared/enums/BudgetRowSource'
 import { itemsTotal } from '@/shared/utils/itemsTotal'
 
 type AddRowModalProps = {
+  // start from spending picked elsewhere, like a Not budgeted line
+  initial?: { match: RowMatch; section: BudgetRowSource }
   onAdd: (row: Omit<BudgetRow, 'id'>) => void
   onClose: () => void
 }
 
-export function AddRowModal({ onAdd, onClose }: AddRowModalProps) {
-  const [name, setName] = useState('')
-  const [amount, setAmount] = useState('')
+export function AddRowModal({ initial, onAdd, onClose }: AddRowModalProps) {
+  const [name, setName] = useState(() => (initial ? matchLabel(initial.match) : ''))
+  const [amount, setAmount] = useState(() => {
+    const usual = initial ? matchUsualAmount(initial.match, initial.section) : 0
+    return usual > 0 ? String(usual) : ''
+  })
   const [type, setType] = useState<BudgetRowType>('simple') // simple | breakdown
   const [items, setItems] = useState<SubItem[]>(() => [blankItem()])
-  const [section, setSection] = useState<BudgetRowSource>('manual') // manual | subscription
-  const [match, setMatch] = useState<RowMatch | null | undefined>(undefined)
+  const [section, setSection] = useState<BudgetRowSource>(initial?.section ?? 'manual') // manual | subscription
+  const [match, setMatch] = useState<RowMatch | null | undefined>(initial?.match)
   // once you type a name or an amount yourself, picking spending no longer overwrites it
   const [nameEdited, setNameEdited] = useState(false)
   const [amountEdited, setAmountEdited] = useState(false)
@@ -50,7 +54,7 @@ export function AddRowModal({ onAdd, onClose }: AddRowModalProps) {
     if (!nameEdited) setName(matchLabel(next))
     if (!amountEdited && !stack) {
       // a subscription is billed the same each time, so it takes its latest charge. Other spending takes a usual month.
-      const usual = section === 'subscription' ? matchLatestCharge(next) : matchMonthlyAverage(next)
+      const usual = matchUsualAmount(next, section)
       setAmount(usual > 0 ? String(usual) : '')
     }
   }

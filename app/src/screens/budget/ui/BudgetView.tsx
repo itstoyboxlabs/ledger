@@ -33,6 +33,14 @@ import type { BudgetTableItem } from '@/screens/budget/types/BudgetTableItem'
 import type { SortState } from '@/shared/types/SortState'
 import type { BudgetSort } from '@/screens/budget/types/BudgetSort'
 import { AddRowModal } from '@/screens/budget/ui/AddRowModal'
+import { AssignMenu } from '@/screens/budget/ui/AssignMenu'
+import { addToPick } from '@/screens/budget/utils/addToPick'
+import { matchToPick } from '@/screens/budget/utils/matchToPick'
+import { pickToMatch } from '@/screens/budget/utils/pickToMatch'
+import { rowMatch } from '@/shared/utils/rowMatch'
+import type { AssignChoice } from '@/screens/budget/types/AssignChoice'
+import type { MatchNode } from '@/screens/budget/types/MatchNode'
+import type { RowMatch } from '@/shared/types/RowMatch'
 import { Card } from '@/shared/ui/Card'
 import { useFilingStatus } from '@/shared/hooks/useFilingStatus'
 import { DraftNumberInput } from '@/shared/ui/DraftNumberInput'
@@ -89,6 +97,7 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
   const [rows, setRows] = useState<BudgetRow[] | null>(null)
   const [saveState, setSaveState] = useState<BudgetSaveState>('saved') // saved | saving | error
   const [showAdd, setShowAdd] = useState(false)
+  const [addInitial, setAddInitial] = useState<{ match: RowMatch; section: BudgetRow['source'] } | undefined>(undefined)
   // open row editor: the row as it was when the modal opened (for Cancel)
   const [editSnap, setEditSnap] = useState<BudgetEditSnapshot | null>(null)
   // column sort for the expenses and subscription rows. key null = file order for
@@ -384,6 +393,17 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
     } else {
       persist([...rows, { id, name, amount, source, type: 'simple', ...(match !== undefined ? { match } : {}) }])
     }
+  }
+  // a Not budgeted line sent to a row (it now counts toward it) or to a new expense or subscription
+  const assign = (choice: AssignChoice, node: MatchNode) => {
+    if ('newRow' in choice) {
+      setAddInitial({ match: pickToMatch(addToPick({ cats: [], merchants: [] }, node)) as RowMatch, section: choice.newRow })
+      setShowAdd(true)
+      return
+    }
+    const row = rows.find((r) => r.id === choice.rowId)
+    if (!row) return
+    update(row.id, { match: pickToMatch(addToPick(matchToPick(rowMatch(row)), node)) })
   }
   // the pencil: remember the row for Cancel. A subscription that only exists in the
   // statements has no budget row yet, so it gets one the first time it is edited.
@@ -733,7 +753,9 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                     <TableCell className="py-1 text-right tnum" style={{ color: budgetDiff(0, r.amount) < 0 ? 'var(--bad)' : 'var(--good)' }}>
                       {diffLabel(budgetDiff(0, r.amount))}
                     </TableCell>
-                    <TableCell></TableCell>
+                    <TableCell className="py-1 text-right">
+                      <AssignMenu rows={rows} what={r.name} onChoose={(c) => assign(c, { cat: r.txns[0].cat as string, sub: r.txns[0].sub })} />
+                    </TableCell>
                   </TableRow>
                   {openGhosts.includes(r.id) &&
                     r.txns.map((t) => (
@@ -753,7 +775,11 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                           {fmt(spendAmount(t))}
                         </TableCell>
                         <TableCell></TableCell>
-                        <TableCell></TableCell>
+                        <TableCell className="py-1 text-right">
+                          {t.merchant && (
+                            <AssignMenu rows={rows} what={t.merchant} onChoose={(c) => assign(c, { cat: t.cat as string, sub: t.sub, merchant: t.merchant })} />
+                          )}
+                        </TableCell>
                       </TableRow>
                     ))}
                 </Fragment>
@@ -1035,7 +1061,16 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
             </div>
           </div>
         )}
-        {showAdd && <AddRowModal onAdd={addRow} onClose={() => setShowAdd(false)} />}
+        {showAdd && (
+          <AddRowModal
+            initial={addInitial as { match: RowMatch; section: 'manual' | 'subscription' } | undefined}
+            onAdd={addRow}
+            onClose={() => {
+              setShowAdd(false)
+              setAddInitial(undefined)
+            }}
+          />
+        )}
         {editSnap && rows.find((r) => r.id === editSnap.id) && (
           <RowEditModal
             row={rows.find((r) => r.id === editSnap.id) as BudgetRow}
