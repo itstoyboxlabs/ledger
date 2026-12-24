@@ -53,4 +53,15 @@ describe('budgetEffRows', () => {
     const hulu: BudgetRow = { id: 'h', name: 'Hulu', amount: 3, source: 'subscription' }
     expect(budgetEffRows([hulu], {}).find((r) => r.id === 'h')?.amount).toBe(3)
   })
+  it('uses an amount you typed until a newer charge shows up', () => {
+    load()
+    const typed: BudgetRow = { id: 'n', name: 'Netflix', amount: 0, source: 'subscription', override: { amount: 22, after: '2026-10-12' } }
+    const held = budgetEffRows([typed], {}).find((r) => r.id === 'n')
+    expect(held?.amount).toBe(22)
+    expect(held?.overridden).toBe(true)
+    const older: BudgetRow = { ...typed, override: { amount: 22, after: '2026-09-01' } }
+    const back = budgetEffRows([older], {}).find((r) => r.id === 'n')
+    expect(back?.amount).toBe(15)
+    expect(back?.overridden).toBeUndefined()
+  })
 })

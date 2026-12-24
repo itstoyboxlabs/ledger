@@ -934,8 +934,9 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                     ) : r.source === 'subscription' ? (
                       <span
                         className="inline-block w-28 py-1 pr-2 text-right tnum max-sm:w-[72px]"
-                        title="The latest charge observed on a statement (annual plans shown per month)"
+                        title={r.overridden ? 'An amount you set. It goes back to the statements once a newer charge shows up.' : 'The latest charge observed on a statement (annual plans shown per month)'}
                       >
+                        {r.overridden && <span className="mr-1.5 inline-block size-1.5 rounded-full bg-[var(--primary)] align-middle" />}
                         {fmt0(r.amount)}
                       </span>
                     ) : r.type === 'breakdown' ? (
