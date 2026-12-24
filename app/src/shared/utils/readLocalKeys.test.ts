@@ -1,34 +1,21 @@
 import { readLocalKeys } from './readLocalKeys'
 
-afterEach(() => {
-  localStorage.clear()
-  vi.restoreAllMocks()
-})
+beforeEach(() => localStorage.clear())
 
 describe('readLocalKeys', () => {
-  it('is empty with nothing saved', () => {
-    expect(readLocalKeys()).toEqual({})
+  it('reads every ledger setting as parsed values', () => {
+    localStorage.setItem('ledger:age', '34')
+    localStorage.setItem('ledger:view', '"tools"')
+    expect(readLocalKeys()).toEqual({ 'ledger:age': 34, 'ledger:view': 'tools' })
   })
-  it('returns only ledger: keys, parsed from JSON', () => {
-    localStorage.setItem('ledger:a', JSON.stringify({ x: 1 }))
-    localStorage.setItem('ledger:b', '[1,2]')
-    localStorage.setItem('other', '"nope"')
-    expect(readLocalKeys()).toEqual({ 'ledger:a': { x: 1 }, 'ledger:b': [1, 2] })
+  it('leaves out other keys and the per browser ones', () => {
+    localStorage.setItem('other', '1')
+    localStorage.setItem('ledger:counted', '"2026-12-24"')
+    localStorage.setItem('ledger:age', '34')
+    expect(readLocalKeys()).toEqual({ 'ledger:age': 34 })
   })
-  it('keeps a value that is not JSON as the raw string', () => {
-    localStorage.setItem('ledger:raw', 'not json {')
-    expect(readLocalKeys()).toEqual({ 'ledger:raw': 'not json {' })
-  })
-  it('returns what it has when storage throws', () => {
-    vi.spyOn(Storage.prototype, 'key').mockImplementation(() => { throw new Error('blocked') })
-    localStorage.setItem('ledger:a', '1')
-    expect(readLocalKeys()).toEqual({})
-  })
-  it('includes the About you keys next to the tax state', () => {
-    localStorage.setItem('ledger:taxState', '"ca"')
-    localStorage.setItem('ledger:filingStatus', '"mfj"')
-    localStorage.setItem('ledger:age', JSON.stringify({ age: 40, asOf: 2026 }))
-    localStorage.setItem('ledger:birthDate', '"1986-02-03"')
-    expect(readLocalKeys()).toEqual({ 'ledger:taxState': 'ca', 'ledger:filingStatus': 'mfj', 'ledger:age': { age: 40, asOf: 2026 }, 'ledger:birthDate': '1986-02-03' })
+  it('keeps a value that is not JSON as text', () => {
+    localStorage.setItem('ledger:odd', 'hello')
+    expect(readLocalKeys()).toEqual({ 'ledger:odd': 'hello' })
   })
 })

@@ -1,6 +1,9 @@
 import { StrictMode } from 'react'
 import { createRoot, hydrateRoot } from 'react-dom/client'
 import { detectMode } from '@/shared/utils/detectMode'
+import { getStorageMode } from '@/shared/utils/getStorageMode'
+import { loadLocalSettings } from '@/shared/utils/loadLocalSettings'
+import { startLocalSync } from '@/shared/utils/startLocalSync'
 import { getData } from '@/shared/utils/getData'
 import { applyData } from '@/shared/utils/applyData'
 import type { MarketingRoute } from '@/screens/marketing/types/MarketingRoute'
@@ -53,6 +56,10 @@ async function showApp() {
   await import('./styles/index.css')
   const { default: Root } = await import('./Root')
   await detectMode()
+  if (getStorageMode() === 'local') {
+    await loadLocalSettings()
+    startLocalSync()
+  }
   try {
     const data = await getData()
     if (data) applyData(data)
