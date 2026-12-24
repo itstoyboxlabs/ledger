@@ -10,4 +10,5 @@ export const NAV: readonly NavEntry[] = [
   ['tools', 'Tools', 'calc', 'Calculators for the money questions that come up, like what an apartment really costs, what a salary takes home, or how much cash you need until the next paycheck.'],
   ['retirement', 'Retirement', 'leaf', 'See how your savings grow and find the age you can retire.'],
   ['balances', 'Balances', 'landmark', 'What you own and what you owe. Tools and Retirement use these.'],
+  ['notes', 'Notes', 'note', 'Short notes to yourself, with bold, lists and links.'],
 ]

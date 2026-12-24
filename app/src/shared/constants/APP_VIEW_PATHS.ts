@@ -8,4 +8,5 @@ export const APP_VIEW_PATHS: Readonly<Record<string, string>> = {
   tools: '/app/tools',
   retirement: '/app/retirement',
   balances: '/app/balances',
+  notes: '/app/notes',
 }
