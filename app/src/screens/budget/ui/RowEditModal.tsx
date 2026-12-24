@@ -2,6 +2,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/primitives/tabs'
 import { fmt0 } from '@/shared/utils/fmt0'
 import { Button } from '@/shared/ui/primitives/button'
 import { Modal } from '@/shared/ui/Modal'
+import { CountsTowardPicker } from '@/screens/budget/ui/CountsTowardPicker'
 import { SubItemsEditor } from '@/screens/budget/ui/SubItemsEditor'
 import { blankItem } from '@/screens/budget/utils/blankItem'
 import type { BudgetRow } from '@/shared/types/BudgetRow'
@@ -40,8 +41,8 @@ export function RowEditModal({ row, onChange, onCancel, onClose }: RowEditModalP
       title={row.name || 'Edit row'}
       description={
         isStack
-          ? 'Add what makes up this row. The budget updates as you type.'
-          : 'Change how this row is built.'
+          ? 'Add what makes up this row and choose what it counts. The budget updates as you type.'
+          : 'Change how this row is built and what it counts.'
       }
       className="show-spinners flex max-h-[88vh] max-w-[540px] flex-col"
     >
@@ -55,6 +56,7 @@ export function RowEditModal({ row, onChange, onCancel, onClose }: RowEditModalP
           </Tabs>
         )}
         {isStack && <SubItemsEditor items={items} setItems={setItems} />}
+        <CountsTowardPicker row={row} onChange={onChange} />
       </div>
       <div className="mt-5 flex items-end justify-between gap-4 border-t border-[var(--grid)] pt-4">
         {isSub ? <span /> : <div>

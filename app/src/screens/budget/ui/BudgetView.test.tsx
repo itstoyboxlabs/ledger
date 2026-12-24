@@ -79,7 +79,7 @@ describe('BudgetView', () => {
     const { user } = await open()
     const row = screen.getByDisplayValue('Transit').closest('tr')!
     await user.click(within(row).getByRole('button', { name: 'Edit sub items' }))
-    expect(await screen.findByText('Add what makes up this row. The budget updates as you type.')).toBeInTheDocument()
+    expect(await screen.findByText('Add what makes up this row and choose what it counts. The budget updates as you type.')).toBeInTheDocument()
     await user.click(screen.getAllByRole('button', { name: 'Remove sub item' })[0])
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     const after = screen.getByDisplayValue('Transit').closest('tr')!

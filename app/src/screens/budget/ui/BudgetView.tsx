@@ -815,14 +815,11 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                           className="-ml-1.5 w-auto min-w-[4ch]"
                         />
                       )}
-                      {!restMode && r.source !== 'subscription' && (
+                      {!restMode && (
                         <Button variant="ghost" size="icon-xs"
                           onClick={() => openEdit(r)}
                           aria-label={r.type === 'breakdown' ? 'Edit sub items' : 'Edit row'}
-                          className={cn(
-                            'text-[var(--text-secondary)] hover:text-white',
-                            r.type !== 'breakdown' && 'opacity-0 focus-visible:opacity-100 group-hover:opacity-100',
-                          )}
+                          className="text-[var(--text-secondary)] hover:text-white"
                         >
                           <Icon name="pencil" size={14} />
                         </Button>
