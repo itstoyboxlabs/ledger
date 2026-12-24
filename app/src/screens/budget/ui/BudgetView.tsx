@@ -730,7 +730,7 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                       toggleGhost(r.id)
                     }}
                     title={`Show the ${r.txns.length} charge${r.txns.length === 1 ? '' : 's'} behind this`}
-                    className="cursor-pointer border-t border-[var(--grid)] text-[var(--text-secondary)] hover:bg-[var(--surface-2)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    className="cursor-pointer select-none border-t border-[var(--grid)] text-[var(--text-secondary)] hover:bg-[var(--surface-2)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   >
                     <TableCell className="py-1 pr-3 pl-2">
                       <span className="flex items-center gap-1.5">
@@ -758,7 +758,7 @@ export function BudgetView({ goToTools, goToLog }: BudgetViewProps) {
                   </TableRow>
                   {openGhosts.includes(r.id) &&
                     r.txns.map((t) => (
-                      <TableRow key={t.id} className="border-t border-[var(--grid)]">
+                      <TableRow key={t.id} className="select-none border-t border-[var(--grid)]">
                         <TableCell className="py-1 pl-8 pr-3">
                           <span className="flex items-center gap-2">
                             <MerchantIcon name={t.merchant ?? ''} />
